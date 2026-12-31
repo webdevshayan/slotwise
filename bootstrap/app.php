@@ -5,10 +5,12 @@ use App\Http\Middleware\ResolveTenantFromSlug;
 use App\Http\Middleware\SetTenantContext;
 use App\Http\Responses\ErrorEnvelope;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -24,6 +26,16 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.context' => SetTenantContext::class,
             'tenant.slug' => ResolveTenantFromSlug::class,
             'role.owner' => EnsureOwnerRole::class,
+        ]);
+
+        // Tenancy context must exist BEFORE route model bindings resolve —
+        // otherwise tenant-owned models would resolve (and throw) unscoped.
+        // Contract order: auth → SetTenantContext (contracts/tenancy.md).
+        $middleware->priority([
+            Authenticate::class,
+            SetTenantContext::class,
+            ResolveTenantFromSlug::class,
+            SubstituteBindings::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

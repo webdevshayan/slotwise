@@ -19,8 +19,11 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Throwaway key for the test process only; production keys come from the environment. -->
+        <env name="APP_KEY" value="base64:EXVDxSJQnJGG9PvBp67HFJTWRUdhbWB3dxgwqax2aa0="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
-        <env name="BCRYPT_ROUNDS" value="4"/>
+        <!-- BCRYPT_ROUNDS intentionally unset: tests hash at the production cost
+             (>= 12) so the bcrypt gate is asserted against real app output. -->
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>

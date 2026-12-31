@@ -37,6 +37,7 @@ final class PublicAppointmentController extends Controller
             'appointment' => $this->appointmentProps($appointment),
             'cancelUrl' => SignedLinks::cancel($tenant, $appointment),
             'rescheduleUrl' => SignedLinks::reschedule($tenant, $appointment),
+            'slotsUrl' => route('public.booking.slots', ['slug' => $slug]),
         ]);
     }
 
@@ -50,7 +51,7 @@ final class PublicAppointmentController extends Controller
     public function reschedule(RescheduleRequest $request, string $slug, Appointment $appointment): RedirectResponse
     {
         $tenant = $this->tenant();
-        $start = $this->booking->resolveStart($tenant, (string) $request->string('starts_at'));
+        $start = $this->booking->resolveStart($tenant, $request->startsAt());
 
         $this->lifecycle->reschedule($appointment, $start, BookingActor::publicClient());
 
@@ -66,6 +67,8 @@ final class PublicAppointmentController extends Controller
             'id' => $appointment->id,
             'status' => $appointment->status->value,
             'starts_at' => $appointment->starts_at->format('Y-m-d\TH:i:sP'),
+            'service_id' => $appointment->service_id,
+            'staff_id' => $appointment->staff_id,
             'service_name' => $appointment->service?->name,
             'staff_title' => $appointment->staff?->title,
             'client_name' => $appointment->client?->name,

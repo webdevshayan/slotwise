@@ -6,6 +6,7 @@ use App\Models\Staff;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -77,9 +78,15 @@ test('a foreign staff availability template is untouched by a 404 PUT attempt', 
 
     $rows = DB::table('availability_rules')->where('staff_id', $this->foreignStaff->id)->get();
 
+    // TIME columns round-trip differently per driver: sqlite echoes the stored
+    // literal ('09:00'), Postgres zero-pads it ('09:00:00'). Normalize both to
+    // HH:MM so the assertion targets the VALUE — the original template, never
+    // the attempted 01:00/02:00 payload — rather than driver byte formatting.
+    $toHHMM = static fn (string $raw): string => Carbon::parse($raw)->format('H:i');
+
     expect($rows)->toHaveCount(1)
-        ->and($rows[0]->start_time)->toBe('09:00')
-        ->and($rows[0]->end_time)->toBe('17:00');
+        ->and($toHHMM($rows[0]->start_time))->toBe('09:00')
+        ->and($toHHMM($rows[0]->end_time))->toBe('17:00');
 });
 
 test('cross-tenant writes never leak into the foreign tenant: no rule or exception rows are created', function (): void {

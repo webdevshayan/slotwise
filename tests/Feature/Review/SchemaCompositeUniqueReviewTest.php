@@ -34,15 +34,55 @@ beforeEach(function (): void {
 });
 
 /**
- * sqlite's PRAGMA-based listing includes the implicit `primary` index; filter
- * it so the inventory assertions speak only about declared indexes.
+ * Declared (non-PK) index names for the given table — the inventory
+ * assertions speak only about declared indexes, never the implicit
+ * primary-key machinery. Each driver exposes that machinery differently:
+ *
+ *  - sqlite: the PRAGMA-based listing includes the implicit `primary` entry;
+ *  - Postgres: pg_index lists the primary-key constraint index itself (e.g.
+ *    `appointments_pkey`), resolved via getIndexes()' `primary` flag.
  */
 function declaredIndexes(string $table): array
 {
-    return array_values(array_filter(
-        Schema::getIndexListing($table),
-        static fn (string $index): bool => $index !== 'primary',
-    ));
+    if (DB::connection()->getDriverName() === 'sqlite') {
+        return array_values(array_filter(
+            Schema::getIndexListing($table),
+            static fn (string $index): bool => $index !== 'primary',
+        ));
+    }
+
+    return collect(Schema::getIndexes($table))
+        ->reject(static fn (array $index): bool => $index['primary'])
+        ->pluck('name')
+        ->values()
+        ->all();
+}
+
+/**
+ * Declared column order of the named composite index. Each driver answers
+ * from its own catalog:
+ *
+ *  - sqlite: PRAGMA index_info, ordered by seqno;
+ *  - Postgres: pg_index + pg_attribute — Laravel's getIndexes() joins
+ *    pg_attribute on `indkey` ordinality (attnum order), so its `columns`
+ *    array IS the physical column order, and `indisunique`/`indisprimary`
+ *    travel with it.
+ */
+function indexColumnOrder(string $table, string $index): array
+{
+    if (DB::connection()->getDriverName() === 'sqlite') {
+        return collect(DB::select("PRAGMA index_info('{$index}')"))
+            ->sortBy('seqno')
+            ->pluck('name')
+            ->values()
+            ->all();
+    }
+
+    $resolved = collect(Schema::getIndexes($table))->firstWhere('name', $index);
+
+    expect($resolved)->not->toBeNull("Index {$index} must exist on {$table}");
+
+    return $resolved['columns'];
 }
 
 function bookingRow(int $tenantId, int $staffId, int $serviceId, int $clientId, string $startsAt): array
@@ -98,24 +138,25 @@ test('clients composite unique covers (tenant_id, email) only', function (): voi
 });
 
 test('every composite unique on the audited tables leads with tenant_id', function (): void {
-    if (DB::connection()->getDriverName() !== 'sqlite') {
-        $this->markTestSkipped('Column-order introspection via PRAGMA is sqlite-specific; the name-based inventory tests above stay cross-dialect.');
-    }
-
+    // table => [index name => contracted column order]
     $checks = [
-        'appointments_tenant_id_staff_id_starts_at_unique' => ['tenant_id', 'staff_id', 'starts_at'],
-        'clients_tenant_id_email_unique' => ['tenant_id', 'email'],
-        'staff_tenant_id_user_id_unique' => ['tenant_id', 'user_id'],
+        'appointments' => [
+            'appointments_tenant_id_staff_id_starts_at_unique' => ['tenant_id', 'staff_id', 'starts_at'],
+        ],
+        'clients' => [
+            'clients_tenant_id_email_unique' => ['tenant_id', 'email'],
+        ],
+        'staff' => [
+            'staff_tenant_id_user_id_unique' => ['tenant_id', 'user_id'],
+        ],
     ];
 
-    foreach ($checks as $index => $expectedColumns) {
-        $columns = collect(DB::select("PRAGMA index_info('{$index}')"))
-            ->sortBy('seqno')
-            ->pluck('name')
-            ->values()
-            ->all();
+    foreach ($checks as $table => $expectedPerIndex) {
+        foreach ($expectedPerIndex as $index => $expectedColumns) {
+            $columns = indexColumnOrder($table, $index);
 
-        expect($columns)->toBe($expectedColumns, "Index {$index} must lead with tenant_id");
+            expect($columns)->toBe($expectedColumns, "Index {$index} must lead with tenant_id");
+        }
     }
 });
 

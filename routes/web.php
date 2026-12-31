@@ -118,7 +118,6 @@ Route::middleware(['auth', 'tenant.context'])->group(static function (): void {
 });
 
 Route::prefix('{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->middleware(['throttle:public', 'tenant.slug'])->group(static function (): void {
-    Route::get('/', [PublicBookingController::class, 'show'])->name('public.booking.show');
     Route::get('/slots', [PublicBookingController::class, 'slots'])->name('public.booking.slots');
 
     Route::post('/book', [PublicBookingController::class, 'store'])
@@ -133,5 +132,13 @@ Route::prefix('{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->middleware(['thro
     Route::post('/appointments/{appointment}/reschedule', [PublicAppointmentController::class, 'reschedule'])
         ->middleware(['signed', 'throttle:signed'])->name('public.appointments.reschedule');
 });
-// [/booking-routes]
 
+/*
+ * The tenant page is the LAST resort: a fallback route can never shadow
+ * literal app routes (/calendar, /billing, …) or routes registered later,
+ * and unknown paths resolve tenancy (slug from the path) then 404.
+ */
+Route::fallback([PublicBookingController::class, 'show'])
+    ->middleware(['throttle:public', 'tenant.slug'])
+    ->name('public.booking.show');
+// [/booking-routes]

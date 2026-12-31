@@ -26,8 +26,14 @@ final class PublicBookingController extends Controller
 {
     public function __construct(private readonly BookingService $booking, private readonly AvailabilityEngine $engine) {}
 
-    public function show(string $slug): Response
+    /**
+     * The tenant page: a fallback route, so the slug comes from the request
+     * path (the route has no parameters by design — it can never shadow
+     * literal app routes).
+     */
+    public function show(Request $request): Response
     {
+        $slug = (string) strtok($request->path(), '/');
         $tenant = $this->tenant();
 
         return Inertia::render('Public/Booking', [

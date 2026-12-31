@@ -88,22 +88,25 @@ final class BookingService
             ->get();
 
         // Layer (b): re-validation against a fresh engine read (template +
-        // exceptions + booked blocks, buffer-aware). A lost race or a rule
-        // changed mid-flight is rejected here as SLOT_TAKEN — the contracted
-        // friendly outcome for any post-throttle conflict.
+        // exceptions + booked blocks, buffer-aware). A lost race or an
+        // already-occupied slot is rejected here as SLOT_TAKEN — the
+        // contracted friendly outcome for any post-throttle conflict.
         if (! $this->isSlotOnGrid($tenant, $staff, $service, $start)) {
             throw SlotTakenException::slotTaken();
         }
     }
 
     /**
-     * Slot membership of the computed grid (contracts/booking.md step 3):
-     * aligned, in the future, inside the resolved window, horizon-respected.
-     * Pre-transaction — failures are VALIDATION 422.
+     * Step-3 validation (contracts/booking.md): the instant is future,
+     * aligned to the slot grid and fits [duration + buffer] inside the
+     * resolved window — WITHOUT booked blocks, which are layer b's job
+     * (SLOT_TAKEN). Pre-transaction; failures are VALIDATION 422.
      */
     public function assertSlotOfferable(Tenant $tenant, Staff $staff, Service $service, CarbonImmutable $start): void
     {
-        if (! $this->isSlotOnGrid($tenant, $staff, $service, $start)) {
+        $fits = $start->greaterThan(CarbonImmutable::now()) && $this->fitsAWindow($tenant, $staff, $service, $start);
+
+        if (! $fits) {
             throw ValidationException::withMessages([
                 'starts_at' => 'That time is not available — pick a slot from the calendar.',
             ]);
@@ -117,6 +120,28 @@ final class BookingService
             $this->engine->slots($tenant, $staff, $service, $start),
             true,
         );
+    }
+
+    /**
+     * Mirrors the engine's grid stepping (duration_min granularity, full
+     * span inside the window) against the block-free windows. Integer
+     * timestamp math — exact for any rule with second precision.
+     */
+    private function fitsAWindow(Tenant $tenant, Staff $staff, Service $service, CarbonImmutable $start): bool
+    {
+        $spanSeconds = ($service->duration_min + $service->buffer_min) * 60;
+        $stepSeconds = $service->duration_min * 60;
+
+        foreach ($this->engine->windows($tenant, $staff, $start) as $window) {
+            $offset = $start->getTimestamp() - $window->start->getTimestamp();
+            $remaining = $window->end->getTimestamp() - $start->getTimestamp();
+
+            if ($offset >= 0 && $remaining >= $spanSeconds && $offset % $stepSeconds === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

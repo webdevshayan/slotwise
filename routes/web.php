@@ -77,8 +77,23 @@ Route::middleware(['auth', 'tenant.context'])->group(static function (): void {
 |--------------------------------------------------------------------------
 | Public: /{slug} page + slots + booking + signed client flows. App:
 | calendar, appointments CRUD + lifecycle transitions, audit viewer.
-| One self-contained block between the [booking-routes] markers.
+| The authenticated app routes register FIRST — GET /{slug} is a
+| catch-all that must not shadow /calendar, /appointments or /audit-log.
 */
+
+Route::middleware(['auth', 'tenant.context'])->group(static function (): void {
+    Route::get('/calendar', CalendarController::class)->name('calendar');
+
+    Route::get('/appointments', [AppointmentController::class, 'index'])->name('appointments.index');
+    Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
+    Route::post('/appointments/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->name('appointments.reschedule');
+    Route::post('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])->name('appointments.cancel');
+    Route::post('/appointments/{appointment}/complete', [AppointmentController::class, 'complete'])->name('appointments.complete');
+    Route::post('/appointments/{appointment}/no-show', [AppointmentController::class, 'noShow'])->name('appointments.no-show');
+
+    Route::get('/audit-log', [AuditLogController::class, 'index'])
+        ->middleware('role.owner')->name('audit-log');
+});
 
 Route::prefix('{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->middleware(['throttle:public', 'tenant.slug'])->group(static function (): void {
     Route::get('/', [PublicBookingController::class, 'show'])->name('public.booking.show');
@@ -95,19 +110,5 @@ Route::prefix('{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->middleware(['thro
 
     Route::post('/appointments/{appointment}/reschedule', [PublicAppointmentController::class, 'reschedule'])
         ->middleware(['signed', 'throttle:signed'])->name('public.appointments.reschedule');
-});
-
-Route::middleware(['auth', 'tenant.context'])->group(static function (): void {
-    Route::get('/calendar', CalendarController::class)->name('calendar');
-
-    Route::get('/appointments', [AppointmentController::class, 'index'])->name('appointments.index');
-    Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
-    Route::post('/appointments/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->name('appointments.reschedule');
-    Route::post('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])->name('appointments.cancel');
-    Route::post('/appointments/{appointment}/complete', [AppointmentController::class, 'complete'])->name('appointments.complete');
-    Route::post('/appointments/{appointment}/no-show', [AppointmentController::class, 'noShow'])->name('appointments.no-show');
-
-    Route::get('/audit-log', [AuditLogController::class, 'index'])
-        ->middleware('role.owner')->name('audit-log');
 });
 // [/booking-routes]

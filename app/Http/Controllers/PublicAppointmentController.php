@@ -27,7 +27,7 @@ final class PublicAppointmentController extends Controller
         private readonly BookingService $booking,
     ) {}
 
-    public function show(Appointment $appointment, string $slug): Response
+    public function show(string $slug, Appointment $appointment): Response
     {
         $tenant = $this->tenant();
         $appointment->load(['service:id,name,duration_min', 'staff:id,title', 'client:id,name']);
@@ -40,14 +40,14 @@ final class PublicAppointmentController extends Controller
         ]);
     }
 
-    public function cancel(Appointment $appointment, string $slug): RedirectResponse
+    public function cancel(string $slug, Appointment $appointment): RedirectResponse
     {
         $this->lifecycle->transition($appointment, AppointmentStatus::Cancelled, BookingActor::publicClient());
 
         return redirect()->to(SignedLinks::confirmation($this->tenant(), $appointment), 303);
     }
 
-    public function reschedule(RescheduleRequest $request, Appointment $appointment, string $slug): RedirectResponse
+    public function reschedule(RescheduleRequest $request, string $slug, Appointment $appointment): RedirectResponse
     {
         $tenant = $this->tenant();
         $start = $this->booking->resolveStart($tenant, (string) $request->string('starts_at'));

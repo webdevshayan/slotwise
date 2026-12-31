@@ -1,0 +1,18 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+# Paths cover app, database and config. tests/ is deliberately NOT static-
+# analysed: Pest test files are enforced by the Pest suite itself (phpstan
+# cannot model Pest's closure binding at level max without lossy stubs).
+
+parameters:
+    level: max
+    paths:
+        - app
+        - database
+        - config
+
+    excludePaths:
+        - database/seeders/DatabaseSeeder.php
+
+    treatPhpDocTypesAsCertain: false

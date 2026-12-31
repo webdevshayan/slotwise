@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\AvailabilityController;
+use App\Http\Controllers\AvailabilityExceptionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\StaffController;
@@ -54,5 +56,11 @@ Route::middleware(['auth', 'tenant.context'])->group(static function (): void {
         Route::get('/staff/{staff}', [StaffController::class, 'show'])->name('staff.show');
         Route::put('/staff/{staff}', [StaffController::class, 'update'])->name('staff.update');
         Route::delete('/staff/{staff}', [StaffController::class, 'destroy'])->name('staff.destroy');
+
+        // Availability rules + exceptions (M3, contracts/api.md owner routes).
+        Route::get('/staff/{staff}/availability', [AvailabilityController::class, 'show'])->name('staff.availability.show');
+        Route::put('/staff/{staff}/availability', [AvailabilityController::class, 'update'])->name('staff.availability.update');
+        Route::post('/staff/{staff}/exceptions', [AvailabilityExceptionController::class, 'store'])->name('staff.exceptions.store');
+        Route::delete('/staff/{staff}/exceptions/{exception}', [AvailabilityExceptionController::class, 'destroy'])->name('staff.exceptions.destroy');
     });
 });

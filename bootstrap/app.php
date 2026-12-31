@@ -1,5 +1,7 @@
 <?php
 
+use App\Exceptions\SlotTakenException;
+use App\Exceptions\TransitionInvalidException;
 use App\Http\Middleware\EnsureOwnerRole;
 use App\Http\Middleware\ResolveTenantFromSlug;
 use App\Http\Middleware\SetTenantContext;
@@ -10,6 +12,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -37,12 +40,49 @@ return Application::configure(basePath: dirname(__DIR__))
             ResolveTenantFromSlug::class,
             SubstituteBindings::class,
         ]);
+
+        // [booking-routes] Public booking endpoints are stateless: /book has
+        // no session auth (rate limit is the abuse control) and the signed
+        // appointment actions authenticate via URL signature — CSRF tokens
+        // are meaningless for both (signature is unforgeable without the key).
+        $middleware->validateCsrfTokens(except: ['*/book', '*/appointments/*']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // JSON error envelope per contracts/api.md. Inertia page flows keep
         // the shared errors bag; only pure-JSON requests get the envelope.
         $exceptions->render(static function (NotFoundHttpException $e, Request $request) {
             return ErrorEnvelope::render($request, 404, 'NOT_FOUND', 'The requested resource could not be found.');
+        });
+
+        // [booking-routes] Booking-domain errors (contracts/api.md envelope).
+        // Must register before the generic HttpException handler below so a
+        // tampered signed URL maps to SIGNATURE_INVALID, not ROLE_FORBIDDEN.
+        $exceptions->render(static function (SlotTakenException $e, Request $request) {
+            if (! $request->expectsJson()) {
+                return redirect()->back()->withErrors(['starts_at' => $e->getMessage()])->withInput();
+            }
+
+            return response()->json([
+                'error' => $e->getMessage(),
+                'code' => 'SLOT_TAKEN',
+                'errors' => ['starts_at' => $e->getMessage()],
+            ], 422);
+        });
+
+        $exceptions->render(static function (TransitionInvalidException $e, Request $request) {
+            if (! $request->expectsJson()) {
+                return redirect()->back()->withErrors(['status' => $e->getMessage()]);
+            }
+
+            return response()->json([
+                'error' => $e->getMessage(),
+                'code' => 'TRANSITION_INVALID',
+                'errors' => ['status' => $e->getMessage()],
+            ], 422);
+        });
+
+        $exceptions->render(static function (InvalidSignatureException $e, Request $request) {
+            return ErrorEnvelope::render($request, 403, 'SIGNATURE_INVALID', 'This link is invalid or has expired.');
         });
 
         $exceptions->render(static function (HttpException $e, Request $request) {

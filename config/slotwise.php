@@ -32,11 +32,33 @@ return [
     // Rate limits per contracts/api.md (requests per minute).
     'rate_limits' => [
         'auth' => 10,
+        // Public booking page + slots (contracts/api.md public routes).
+        'public' => 60,
+        // POST /{slug}/book — 5/min/IP (contracts/booking.md step 1). Env
+        // override exists for concurrency tests that must exercise the
+        // booking algorithm, not the throttle.
+        'book' => (int) env('SLOTWISE_RATE_LIMIT_BOOK', 5),
+        // Signed client cancel/reschedule actions (contracts/api.md).
+        'signed' => 10,
     ],
 
     // Availability computation per contracts/booking.md: slots beyond this
     // horizon (days) are dropped.
     'booking_horizon_days' => 30,
+
+    // Reminders contract: one row per appointment at creation, scheduled at
+    // starts_at minus this many hours (app-config constant, contracts/booking.md).
+    'reminder_offset_hours' => 24,
+
+    // Signed client links (confirmation / cancel / reschedule) lifetime in
+    // minutes (contracts/tenancy.md signed-URL policy).
+    'client_link_ttl_minutes' => 10080,
+
+    // Audit viewer pagination (contracts/api.md GET /audit-log).
+    'audit_page_size' => 25,
+
+    // Dashboard appointment list pagination (contracts/api.md GET /appointments).
+    'appointments_page_size' => 50,
 
     // Demo seed shape used by onboarding and tenant:seed-demo.
     'demo' => [

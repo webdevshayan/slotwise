@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\Tenant;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -9,6 +12,17 @@ function countFor(string $table, int $tenantId): int
 {
     return DB::table($table)->where('tenant_id', $tenantId)->count();
 }
+
+test('DatabaseSeeder delegates to onboarding: owner is tenant-scoped with demo data', function (): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $owner = User::query()->where('email', 'owner@demo.test')->firstOrFail();
+
+    expect($owner->tenant_id)->not->toBeNull()
+        ->and($owner->role)->toBe(UserRole::Owner)
+        ->and(countFor('services', $owner->tenant_id))->toBe(config('slotwise.demo.service_count'))
+        ->and(countFor('appointments', $owner->tenant_id))->toBe(config('slotwise.demo.appointment_count'));
+});
 
 test('tenant:seed-demo seeds the full demo dataset for the first tenant', function (): void {
     $tenant = Tenant::factory()->create();

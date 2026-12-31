@@ -11,15 +11,18 @@ use Stripe\StripeClient;
  * REAL Stripe test-mode integration (M9, contracts/billing.md). These tests
  * hit api.stripe.com with the STRIPE_SECRET_KEY test key and are therefore
  * GATED: they skip unless the key + price IDs are present. Locally the key
- * comes from the gitignored .env; CI runs them ONLY in the clearly marked
- * integration job (repo secrets STRIPE_SECRET_KEY / STRIPE_PRICE_STARTER /
- * STRIPE_PRICE_PRO). Everything else in the billing suite uses container
- * fakes / signed fixtures — see CheckoutTest and WebhookTest.
+ * comes from the gitignored .env; CI maps the repo secrets (STRIPE_SECRET_KEY
+ * / STRIPE_PRICE_STARTER / STRIPE_PRICE_PRO) into the test job so they run
+ * there — and skip cleanly when they are absent. Everything else in the
+ * billing suite uses container fakes / signed fixtures — see CheckoutTest
+ * and WebhookTest.
  */
 beforeEach(function (): void {
-    $secret = Config::string('cashier.secret');
-    $starterPrice = Config::string('slotwise.billing.plans.starter.price');
-    $proPrice = Config::string('slotwise.billing.plans.pro.price');
+    // Tolerant read: Config::string() throws InvalidArgumentException on a
+    // null value (Laravel 12) — unset env must yield '' so we can skip.
+    $secret = (string) Config::get('cashier.secret', '');
+    $starterPrice = (string) Config::get('slotwise.billing.plans.starter.price', '');
+    $proPrice = (string) Config::get('slotwise.billing.plans.pro.price', '');
 
     if ($secret === '' || $starterPrice === '' || $proPrice === '') {
         $this->markTestSkipped(

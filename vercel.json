@@ -21,6 +21,5 @@
         "APP_VIEW_COMPILED_PATH": "/tmp/views",
         "VIEW_COMPILED_PATH": "/tmp/views",
         "LOG_CHANNEL": "stderr",
-        "DEPLOYMENT_ID": "1"
     }
 }

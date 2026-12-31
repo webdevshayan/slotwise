@@ -53,7 +53,7 @@ jobs:
         id: tok
         env:
           TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
-          OPS_GH_TOKEN: ${{ secrets.OPS_GH_TOKEN }}
+          GH_TOKEN: ${{ secrets.OPS_GH_TOKEN }}
           DB_NAME: slotwise-prod
           DB_URL: ${{ steps.db.outputs.url }}
         run: |

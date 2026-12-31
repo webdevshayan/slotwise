@@ -13,8 +13,6 @@ use App\Models\Staff;
 use App\Models\Tenant;
 use App\Services\Availability\AvailabilityEngine;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -43,30 +41,26 @@ final class BookingService
     ): BookingOutcome {
         $this->assertSlotOfferable($tenant, $staff, $service, $start);
 
-        try {
-            return DB::transaction(function () use ($tenant, $service, $staff, $start, $client, $actor, $existingClient): BookingOutcome {
-                $this->reserveSlot($tenant, $service, $staff, $start);
+        return BookingTransaction::runOrSlotTaken(function () use ($tenant, $service, $staff, $start, $client, $actor, $existingClient): BookingOutcome {
+            $this->reserveSlot($tenant, $service, $staff, $start);
 
-                $clientModel = $existingClient ?? $this->getOrCreateClient($tenant, $client);
-                $appointment = $this->createAppointment($tenant, $service, $staff, $clientModel, $start, $actor);
+            $clientModel = $existingClient ?? $this->getOrCreateClient($tenant, $client);
+            $appointment = $this->createAppointment($tenant, $service, $staff, $clientModel, $start, $actor);
 
-                AuditWriter::write(
-                    $tenant->id,
-                    'appointment.booked',
-                    'appointment',
-                    $appointment->id,
-                    [],
-                    ['status' => AppointmentStatus::Booked->value],
-                    $actor,
-                );
+            AuditWriter::write(
+                $tenant->id,
+                'appointment.booked',
+                'appointment',
+                $appointment->id,
+                [],
+                ['status' => AppointmentStatus::Booked->value],
+                $actor,
+            );
 
-                $this->createReminder($tenant, $appointment);
+            $this->createReminder($tenant, $appointment);
 
-                return new BookingOutcome($appointment, $clientModel, $clientModel->wasRecentlyCreated);
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw SlotTakenException::slotTaken();
-        }
+            return new BookingOutcome($appointment, $clientModel, $clientModel->wasRecentlyCreated);
+        });
     }
 
     /**

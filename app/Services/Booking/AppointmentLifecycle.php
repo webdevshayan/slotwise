@@ -13,7 +13,6 @@ use App\Models\Staff;
 use App\Models\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Appointment lifecycle state machine (contracts/booking.md): booked →
@@ -32,7 +31,7 @@ final class AppointmentLifecycle
      */
     public function transition(Appointment $appointment, AppointmentStatus $to, BookingActor $actor): Appointment
     {
-        return DB::transaction(function () use ($appointment, $to, $actor): Appointment {
+        return BookingTransaction::run(function () use ($appointment, $to, $actor): Appointment {
             $locked = $this->lockAppointment($appointment->id, (int) $appointment->tenant_id);
 
             if (! $locked->status->canTransitionTo($to) || $to === AppointmentStatus::Booked) {
@@ -71,7 +70,7 @@ final class AppointmentLifecycle
         $service = $appointment->service;
 
         try {
-            return DB::transaction(function () use ($appointment, $tenant, $staff, $service, $newStart, $actor): Appointment {
+            return BookingTransaction::run(function () use ($appointment, $tenant, $staff, $service, $newStart, $actor): Appointment {
                 $locked = $this->lockAppointment($appointment->id, $tenant->id);
 
                 if (! $locked->status->canTransitionTo(AppointmentStatus::Booked)) {

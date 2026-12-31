@@ -1,6 +1,8 @@
 <?php
 
+use App\Exceptions\PlanLimitedException;
 use App\Http\Middleware\EnsureOwnerRole;
+use App\Http\Middleware\EnsurePlanAllows;
 use App\Http\Middleware\ResolveTenantFromSlug;
 use App\Http\Middleware\SetTenantContext;
 use App\Http\Responses\ErrorEnvelope;
@@ -26,6 +28,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.context' => SetTenantContext::class,
             'tenant.slug' => ResolveTenantFromSlug::class,
             'role.owner' => EnsureOwnerRole::class,
+            'plan.allows' => EnsurePlanAllows::class,
+        ]);
+
+        // Stripe's signature is the webhook's only auth (contracts/billing.md):
+        // no CSRF token, no session for this exact path.
+        $middleware->validateCsrfTokens(except: [
+            'stripe/webhook',
         ]);
 
         // Tenancy context must exist BEFORE route model bindings resolve —
@@ -61,6 +70,12 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return null;
+        });
+
+        $exceptions->render(static function (PlanLimitedException $e, Request $request) {
+            // Plan gating 403s carry their own machine code (contracts/api.md:
+            // PLAN_LIMITED), distinct from ROLE_FORBIDDEN.
+            return ErrorEnvelope::render($request, 403, 'PLAN_LIMITED', $e->getMessage());
         });
 
         $exceptions->render(static function (AuthenticationException $e, Request $request) {

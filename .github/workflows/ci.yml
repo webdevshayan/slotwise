@@ -53,6 +53,10 @@ jobs:
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Pest
         run: ./vendor/bin/pest
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_PRICE_STARTER: ${{ secrets.STRIPE_PRICE_STARTER }}
+          STRIPE_PRICE_PRO: ${{ secrets.STRIPE_PRICE_PRO }}
       - name: PHPStan (max)
         run: ./vendor/bin/phpstan analyse --no-progress
       - name: Pint

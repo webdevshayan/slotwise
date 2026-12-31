@@ -1,6 +1,7 @@
 name: ci
 
-# Full gate for every PR and push to main: Pest suite + PHPStan max + Pint.
+# Full gate for every PR and push to main: Pest suite (sqlite + pgsql legs to
+# prove dialect-neutral SQL per contracts/data.md) + PHPStan max + Pint.
 # Must stay under 5 minutes — composer install is cached.
 on:
   push:
@@ -11,12 +12,35 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, pgsql]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: slotwise
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: ${{ matrix.db }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: slotwise
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-php@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: bcmath, gd, zip, sqlite3, pdo_sqlite, intl
+          extensions: bcmath, gd, zip, sqlite3, pdo_sqlite, pdo_pgsql, intl
           coverage: none
       - name: Get composer cache directory
         id: composer-cache

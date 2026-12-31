@@ -4,6 +4,8 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\AvailabilityExceptionController;
+use App\Http\Controllers\Billing\BillingController;
+use App\Http\Controllers\Billing\StripeWebhookController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\StaffController;
@@ -64,3 +66,24 @@ Route::middleware(['auth', 'tenant.context'])->group(static function (): void {
         Route::delete('/staff/{staff}/exceptions/{exception}', [AvailabilityExceptionController::class, 'destroy'])->name('staff.exceptions.destroy');
     });
 });
+
+// [billing-routes]
+/*
+|--------------------------------------------------------------------------
+| Billing (M9, contracts/api.md billing routes + contracts/billing.md)
+|--------------------------------------------------------------------------
+|
+| Owner-only surfaces inside the auth'd tenant context, plus the Stripe
+| webhook whose ONLY auth is its signature — no session, no CSRF
+| (exempted for this exact path in bootstrap/app.php), no rate limiter.
+|
+*/
+
+Route::middleware(['auth', 'tenant.context', 'role.owner'])->group(static function (): void {
+    Route::get('/billing', [BillingController::class, 'index'])->name('billing');
+    Route::post('/billing/checkout', [BillingController::class, 'checkout'])->name('billing.checkout');
+    Route::get('/billing/portal', [BillingController::class, 'portal'])->name('billing.portal');
+});
+
+Route::post('/stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+// [/billing-routes]

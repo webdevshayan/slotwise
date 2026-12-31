@@ -1,0 +1,7 @@
+/vendor
+/node_modules
+/tests
+/.github
+storage/logs/*.log
+.env
+.env.*

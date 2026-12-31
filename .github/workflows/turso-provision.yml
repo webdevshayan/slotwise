@@ -42,9 +42,13 @@ jobs:
               -d "{\"name\":\"$DB_NAME\",\"group\":\"$GROUP\"}" \
               "https://api.turso.tech/v1/organizations/$ORG/databases")
             if [ "$HTTP" != "200" ] && [ "$HTTP" != "201" ]; then
-              echo "create failed HTTP $HTTP — API error body:"
-              cat /tmp/create.json
-              exit 1
+              if [ "$HTTP" = "409" ]; then
+                echo "database already exists — continuing"
+              else
+                echo "create failed HTTP $HTTP — API error body:"
+                cat /tmp/create.json
+                exit 1
+              fi
             fi
           fi
           HOSTNAME=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME" | jq -r 'if type=="array" then .[0].hostname else .hostname end')

@@ -19,6 +19,10 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature', 'Unit');
 
+// Shared plain-function fixtures (booking suites): Pest does not include
+// sibling test files when filtering, so helpers live outside the suites.
+require_once __DIR__.'/Helpers/BookingTestHelpers.php';
+
 /*
 |--------------------------------------------------------------------------
 | Expectations

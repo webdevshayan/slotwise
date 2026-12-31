@@ -20,10 +20,20 @@ final class ResolveTenantFromSlug
      */
     public function handle(Request $request, Closure $next, string $parameter = 'slug'): Response
     {
-        $slug = $request->route($parameter);
+        // Normal routes carry the slug param; the tenant-page fallback route
+        // has no parameters, so the slug comes from the request path.
+        $routeSlug = $request->route($parameter);
 
-        if (! is_string($slug) || $slug === '') {
-            abort(404);
+        if (is_string($routeSlug) && $routeSlug !== '') {
+            $slug = $routeSlug;
+        } else {
+            $pathSlug = strtok($request->path(), '/');
+
+            if ($pathSlug === false) {
+                abort(404);
+            }
+
+            $slug = $pathSlug;
         }
 
         $tenant = Tenant::query()->where('slug', $slug)->first();

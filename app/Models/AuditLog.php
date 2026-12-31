@@ -26,6 +26,12 @@ class AuditLog extends Model
 {
     use BelongsToTenant;
 
+    /**
+     * The audit table is intentionally singular (contracts/data.md schema:
+     * `audit_log`, append-only).
+     */
+    protected $table = 'audit_log';
+
     protected $fillable = [
         'user_id',
         'action',

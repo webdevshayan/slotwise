@@ -41,6 +41,24 @@ final class AvailabilityEngine
         return $this->grid($tenant, $free, $service);
     }
 
+    /**
+     * Weekly-template + exception windows for the date, horizon applied,
+     * WITHOUT booked blocks subtracted. Booking validation (step 3 of
+     * contracts/booking.md) uses this so an already-occupied instant stays
+     * plausible pre-transaction and surfaces as SLOT_TAKEN (layer b), not
+     * VALIDATION.
+     *
+     * @return list<Window>
+     */
+    public function windows(Tenant $tenant, Staff $staff, CarbonImmutable $date): array
+    {
+        if ($this->beyondHorizon($tenant, $date)) {
+            return [];
+        }
+
+        return $this->windowsFor($tenant, $staff, $date);
+    }
+
     private function beyondHorizon(Tenant $tenant, CarbonImmutable $date): bool
     {
         $horizon = Carbon::now($tenant->timezone)

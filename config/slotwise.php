@@ -45,4 +45,44 @@ return [
         'client_count' => 2,
         'appointment_count' => 4,
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Billing + plan gating (M9, contracts/billing.md)
+    |--------------------------------------------------------------------------
+    |
+    | The plan gating matrix, verbatim from the contract. Prices are the
+    | product contract: fixed constants mirrored in Stripe price IDs via env
+    | (STRIPE_PRICE_STARTER / STRIPE_PRICE_PRO) — never statistics. `null`
+    | caps mean unlimited. Trial tenants grant Starter-level features; an
+    | expired trial with no subscription degrades to `none`.
+    |
+    */
+
+    'billing' => [
+        // Webhook replay window: events older than this are rejected
+        // (REPLAY_REJECTED) — contracts/billing.md webhook flow step 2.
+        'webhook_replay_window_seconds' => 300,
+
+        'plans' => [
+            'none' => [
+                'price' => null,
+                'staff_seats' => 0,
+                'monthly_appointments' => 0,
+                'reminders' => false,
+            ],
+            'starter' => [
+                'price' => env('STRIPE_PRICE_STARTER'),
+                'staff_seats' => 3, // creation of the 4th is blocked
+                'monthly_appointments' => 200, // the 201st is blocked
+                'reminders' => false, // rows created, never sent
+            ],
+            'pro' => [
+                'price' => env('STRIPE_PRICE_PRO'),
+                'staff_seats' => null,
+                'monthly_appointments' => null,
+                'reminders' => true,
+            ],
+        ],
+    ],
 ];

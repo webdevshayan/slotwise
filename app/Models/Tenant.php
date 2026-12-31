@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Laravel\Cashier\Billable;
 
 /**
  * @property int $id
@@ -17,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property TenantPlan $plan
  * @property string|null $stripe_id
  * @property Carbon|null $trial_ends_at
+ * @property Carbon|null $payment_failed_at
  * @property string $timezone
  * @property string $currency
  * @property Carbon $created_at
@@ -24,6 +26,15 @@ use Illuminate\Support\Carbon;
  */
 class Tenant extends Model
 {
+    /**
+     * M9 (contracts/billing.md): the Tenant — not the User — is the Stripe
+     * billable. `tenants.stripe_id` and `tenants.trial_ends_at` are the
+     * columns Cashier reads/writes; Cashier subscription rows sync only
+     * from the webhook path. Never used for gating: `tenants.plan` is the
+     * denormalized gating source of truth.
+     */
+    use Billable;
+
     /** @use HasFactory<TenantFactory> */
     use HasFactory;
 
@@ -42,6 +53,7 @@ class Tenant extends Model
         return [
             'plan' => TenantPlan::class,
             'trial_ends_at' => 'datetime',
+            'payment_failed_at' => 'datetime',
         ];
     }
 

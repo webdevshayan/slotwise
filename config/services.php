@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Tenant;
+
 return [
 
     /*
@@ -33,6 +35,16 @@ return [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
+    ],
+
+    // M9 Stripe billing (contracts/billing.md). The billable model is the
+    // Tenant, not the User; the secret key env var is STRIPE_SECRET_KEY
+    // (mirrored by config/cashier.php). Price IDs live in
+    // config/slotwise.php billing.plans.
+    'stripe' => [
+        'model' => Tenant::class,
+        'key' => env('STRIPE_KEY'),
+        'secret' => env('STRIPE_SECRET_KEY'),
     ],
 
 ];

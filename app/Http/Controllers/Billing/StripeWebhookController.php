@@ -8,6 +8,7 @@ use App\Services\Webhooks\ProcessStripeEvent;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\Webhook;
@@ -62,11 +63,16 @@ final class StripeWebhookController extends Controller
         }
 
         try {
-            WebhookEvent::query()->create([
+            // The insert runs in its own (nested) transaction: on PostgreSQL
+            // a failed statement aborts the surrounding transaction, so
+            // without a savepoint the duplicate-delivery path below could
+            // not even read the ledger afterwards (25P02). When no outer
+            // transaction is open this is simply an atomic single insert.
+            DB::transaction(fn (): WebhookEvent => WebhookEvent::query()->create([
                 'provider' => 'stripe',
                 'event_id' => $event->id,
                 'payload' => $request->getContent(),
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             return $this->ackAlreadySeen($event->id);
         }

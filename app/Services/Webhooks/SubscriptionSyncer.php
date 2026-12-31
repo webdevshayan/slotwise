@@ -6,6 +6,7 @@ use App\Enums\TenantPlan;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Cashier\SubscriptionItem;
 
@@ -41,9 +42,18 @@ final class SubscriptionSyncer
             return;
         }
 
-        $row = self::upsertSubscriptionRow($tenant, $subscriptionId, $subscription);
-        self::syncItems($row, $subscription);
-        self::syncTenantPlan($tenant);
+        // Atomic: the Cashier rows and the plan flip are one unit — a
+        // mid-sync failure (or a crashed worker) must never leave a half-
+        // synced tenant behind. The nested transaction is a savepoint when
+        // one is already open, so a failed statement rolls back to it
+        // instead of poisoning the surrounding transaction on PostgreSQL
+        // (25P02) — the handler's catch-then-continue containment depends
+        // on the connection staying usable after the throw.
+        DB::transaction(function () use ($tenant, $subscriptionId, $subscription): void {
+            $row = self::upsertSubscriptionRow($tenant, $subscriptionId, $subscription);
+            self::syncItems($row, $subscription);
+            self::syncTenantPlan($tenant);
+        });
     }
 
     /**

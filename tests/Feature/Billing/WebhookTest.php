@@ -311,7 +311,11 @@ test('a handler failure leaves processed_at null (containment, no retry storm)',
 
     deliverWebhook($body);
     Log::spy();
-    Schema::drop('subscriptions'); // force the sync to throw mid-handling
+    // Force the sync to throw mid-handling. Dropping subscription_items
+    // (not subscriptions) keeps this dialect-neutral: on PostgreSQL the
+    // subscriptions table is protected by subscription_items' FK, so its
+    // plain DROP would fail before the handler even ran.
+    Schema::drop('subscription_items');
 
     $event = WebhookEvent::query()->firstOrFail();
     (new ProcessStripeEvent($event->event_id))->handle();

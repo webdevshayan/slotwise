@@ -26,9 +26,34 @@ jobs:
           AUTH="Authorization: Bearer $TURSO_API_TOKEN"
           ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations \
             | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
+          GROUPS_JSON=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/groups")
+          echo "groups response head: $(echo "$GROUPS_JSON" | head -c 300)"
+          GROUP=$(echo "$GROUPS_JSON" | jq -r '(if type=="array" then . else (.groups // .) end) | (if type=="array" then .[0].name else .[keys[0]].name end) // empty')
+          if [ -z "$GROUP" ] || [ "$GROUP" = "null" ]; then
+            echo "creating group prod in $LOCATION"
+            HTTPG=$(curl -s -o /tmp/group.json -w '%{http_code}' -X POST -H "$AUTH" -H 'content-type: application/json' \
+              -d "{\"name\":\"prod\",\"location\":\"$LOCATION\"}" \
+              "https://api.turso.tech/v1/organizations/$ORG/groups")
+            if [ "$HTTPG" != "200" ] && [ "$HTTPG" != "201" ]; then
+              echo "group create failed HTTP $HTTPG:"; cat /tmp/group.json
+              GROUP=default
+            else
+              GROUP=prod
+            fi
+          fi
+          echo "using group: $GROUP"
           HTTP=$(curl -s -o /tmp/create.json -w '%{http_code}' -X POST -H "$AUTH" -H 'content-type: application/json' \
-            -d "{\"name\":\"$DB_NAME\",\"group\":\"prod\"}" \
+            -d "{\"name\":\"$DB_NAME\",\"group\":\"$GROUP\"}" \
             "https://api.turso.tech/v1/organizations/$ORG/databases")
+          if [ "$HTTP" = "400" ] && grep -q "group not found" /tmp/create.json; then
+            echo "group missing — creating group prod and retrying"
+            curl -sSf -X POST -H "$AUTH" -H 'content-type: application/json' \
+              -d "{\"name\":\"prod\",\"location\":\"$LOCATION\"}" \
+              "https://api.turso.tech/v1/organizations/$ORG/groups" > /dev/null
+            HTTP=$(curl -s -o /tmp/create.json -w '%{http_code}' -X POST -H "$AUTH" -H 'content-type: application/json' \
+              -d "{\"name\":\"$DB_NAME\",\"group\":\"prod\"}" \
+              "https://api.turso.tech/v1/organizations/$ORG/databases")
+          fi
           if [ "$HTTP" = "200" ] || [ "$HTTP" = "201" ]; then
             echo "database created"
           elif [ "$HTTP" = "409" ]; then

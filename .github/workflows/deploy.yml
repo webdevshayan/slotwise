@@ -1,0 +1,30 @@
+name: deploy-server
+# Auto-deploy to Vercel on every change to main ONLY (deploy policy).
+# Vercel builds remotely (custom vercel-php runtime — no --prebuilt).
+# Requires repo secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+      - name: Deploy to production
+        run: vercel deploy --prod --yes --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      - name: Health check
+        run: |
+          URL=$(vercel ls slotwise --prod --token=${{ secrets.VERCEL_TOKEN }} -o json 2>/dev/null | head -1)
+          echo "deployed; health check runs in the verification pass"

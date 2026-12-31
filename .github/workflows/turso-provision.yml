@@ -1,8 +1,8 @@
 name: provision-turso
 # One-time infrastructure provisioning: creates the production Turso database
 # and a database-scoped auth token, stores both as repo secrets. Idempotent —
-# safe to re-run. Secret material is written only via `gh secret set` and is
-# never echoed to logs.
+# creation conflicts (409) mean the database exists and are treated as success.
+# Secret material is written only via `gh secret set` and never echoed to logs.
 on:
   workflow_dispatch:
 
@@ -13,60 +13,50 @@ jobs:
   provision:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      DB_NAME: slotwise-prod
+      LOCATION: ams
     steps:
-      - name: Ensure database exists and resolve URL
+      - name: Ensure database exists (create or tolerate 409)
         id: db
         env:
           TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
-          DB_NAME: slotwise-prod
-          LOCATION: ams
         run: |
           set -euo pipefail
           AUTH="Authorization: Bearer $TURSO_API_TOKEN"
-          ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
-          echo "org resolved (slug withheld)"
-          EXISTING=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/databases" \
-            | jq -r --arg n "$DB_NAME" '(if type=="array" then . else .databases end)[]? | select(.name==$n) | .id' | head -1)
-          if [ -z "$EXISTING" ]; then
-            GROUP=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/groups" \
-              | jq -r '(if type=="array" then . else .groups end)[]?.name' | head -1)
-            if [ -z "$GROUP" ]; then
-              echo "creating database group prod in $LOCATION"
-              curl -sSf -X POST -H "$AUTH" -H 'content-type: application/json' \
-                -d "{\"name\":\"prod\",\"location\":\"$LOCATION\"}" \
-                "https://api.turso.tech/v1/organizations/$ORG/groups" > /dev/null
-              GROUP=prod
-            fi
-            echo "creating database (org: $ORG, group: $GROUP)"
-            HTTP=$(curl -s -o /tmp/create.json -w '%{http_code}' -X POST -H "$AUTH" -H 'content-type: application/json' \
-              -d "{\"name\":\"$DB_NAME\",\"group\":\"$GROUP\"}" \
-              "https://api.turso.tech/v1/organizations/$ORG/databases")
-            if [ "$HTTP" != "200" ] && [ "$HTTP" != "201" ]; then
-              if [ "$HTTP" = "409" ]; then
-                echo "database already exists — continuing"
-              else
-                echo "create failed HTTP $HTTP — API error body:"
-                cat /tmp/create.json
-                exit 1
-              fi
-            fi
+          ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations \
+            | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
+          HTTP=$(curl -s -o /tmp/create.json -w '%{http_code}' -X POST -H "$AUTH" -H 'content-type: application/json' \
+            -d "{\"name\":\"$DB_NAME\",\"group\":\"prod\"}" \
+            "https://api.turso.tech/v1/organizations/$ORG/databases")
+          if [ "$HTTP" = "200" ] || [ "$HTTP" = "201" ]; then
+            echo "database created"
+          elif [ "$HTTP" = "409" ]; then
+            echo "database already exists — continuing"
+          else
+            echo "create failed HTTP $HTTP — API error body:"
+            cat /tmp/create.json
+            exit 1
           fi
-          HOSTNAME=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME" | jq -r 'if type=="array" then .[0].hostname else .hostname end')
+          HOSTNAME=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME" \
+            | jq -r '.database.hostname // .hostname // .[0].hostname')
+          [ -n "$HOSTNAME" ] && [ "$HOSTNAME" != "null" ] || { echo "could not resolve hostname"; exit 1; }
           echo "url=libsql://$HOSTNAME" >> "$GITHUB_OUTPUT"
-      - name: Store URL + database-scoped token as repo secrets
-        id: tok
+      - name: Mint database-scoped token and store secrets
         env:
           TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
           GH_TOKEN: ${{ secrets.OPS_GH_TOKEN }}
-          DB_NAME: slotwise-prod
           DB_URL: ${{ steps.db.outputs.url }}
         run: |
           set -euo pipefail
           AUTH="Authorization: Bearer $TURSO_API_TOKEN"
-          ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
+          ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations \
+            | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
           TOKEN=$(curl -sSf -X POST -H "$AUTH" \
-            "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME/auth/tokens" | jq -r '.jwt')
-          printf '%s' "$TOKEN" | gh secret set TURSO_AUTH_TOKEN --repo webdevshayan/slotwise --body-file -
+            "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME/auth/tokens" \
+            | jq -r '.jwt // .token')
+          [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ] || { echo "token mint failed"; exit 1; }
+          printf '%s' "$TOKEN" | gh secret set TURSO_AUTH_TOKEN --repo webdevshayan/slotwise
           gh secret set TURSO_DATABASE_URL --repo webdevshayan/slotwise --body "$DB_URL"
           echo "secrets stored: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN"
       - name: Verify data-plane auth (SELECT 1)
@@ -76,9 +66,11 @@ jobs:
         run: |
           set -euo pipefail
           AUTH="Authorization: Bearer $TURSO_API_TOKEN"
-          ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
+          ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations \
+            | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
           TOKEN=$(curl -sSf -X POST -H "$AUTH" \
-            "https://api.turso.tech/v1/organizations/$ORG/databases/slotwise-prod/auth/tokens" | jq -r '.jwt')
+            "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME/auth/tokens" \
+            | jq -r '.jwt // .token')
           CODE=$(curl -s -o /tmp/pipeline.json -w '%{http_code}' -X POST "$DB_URL/v2/pipeline" \
             -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
             -d '{"requests":[{"type":"execute","stmt":{"sql":"SELECT 1 AS one"}},{"type":"close"}]}')

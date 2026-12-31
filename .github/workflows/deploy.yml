@@ -1,6 +1,8 @@
 name: deploy-server
 # Auto-deploy to Vercel on every change to main ONLY (deploy policy).
-# Vercel builds remotely (custom vercel-php runtime — no --prebuilt).
+# Vite assets are built on the runner first (remote vercel builds do not run
+# npm for the legacy builds schema); composer deps are installed by the
+# vercel-php runtime at build time.
 # Requires repo secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.
 on:
   push:
@@ -17,6 +19,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - name: Build Vite assets
+        run: npm ci && npm run build
       - name: Install Vercel CLI
         run: npm install -g vercel@latest
       - name: Deploy to production
@@ -24,7 +29,3 @@ jobs:
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      - name: Health check
-        run: |
-          URL=$(vercel ls slotwise --prod --token=${{ secrets.VERCEL_TOKEN }} -o json 2>/dev/null | head -1)
-          echo "deployed; health check runs in the verification pass"

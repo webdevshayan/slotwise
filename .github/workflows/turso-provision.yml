@@ -93,11 +93,23 @@ jobs:
           AUTH="Authorization: Bearer $TURSO_API_TOKEN"
           ORG=$(curl -sSf -H "$AUTH" https://api.turso.tech/v1/organizations \
             | jq -r 'if type=="array" then .[0].slug else .organizations[0].slug end')
-          TOKEN=$(curl -sSf -X POST -H "$AUTH" \
-            "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME/auth/tokens" \
-            | jq -r '.jwt // .token')
-          CODE=$(curl -s -o /tmp/pipeline.json -w '%{http_code}' -X POST "$DB_URL/v2/pipeline" \
-            -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-            -d '{"requests":[{"type":"execute","stmt":{"sql":"SELECT 1 AS one"}},{"type":"close"}]}')
-          echo "libsql pipeline HTTP $CODE"
-          grep -q '"type":"OK"' /tmp/pipeline.json && echo "data-plane auth OK"
+          TOKEN=""
+          for i in 1 2 3; do
+            TOKEN=$(curl -sS -X POST -H "$AUTH" \
+              "https://api.turso.tech/v1/organizations/$ORG/databases/$DB_NAME/auth/tokens" \
+              | jq -r '.jwt // .token' || true)
+            if [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ]; then break; fi
+            echo "token mint attempt $i failed — retrying in 5s"; sleep 5
+          done
+          [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ] || { echo "token mint failed"; exit 1; }
+          for i in 1 2 3; do
+            CODE=$(curl -s -o /tmp/pipeline.json -w '%{http_code}' -X POST "$DB_URL/v2/pipeline" \
+              -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+              -d '{"requests":[{"type":"execute","stmt":{"sql":"SELECT 1 AS one"}},{"type":"close"}]}')
+            echo "libsql pipeline HTTP $CODE"
+            if [ "$CODE" = "200" ] && grep -q '"type":"OK"' /tmp/pipeline.json; then
+              echo "data-plane auth OK"; exit 0
+            fi
+            echo "attempt $i failed — retrying in 5s"; sleep 5
+          done
+          cat /tmp/pipeline.json; exit 1

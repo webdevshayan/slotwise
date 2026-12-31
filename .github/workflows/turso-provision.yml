@@ -28,9 +28,18 @@ jobs:
           EXISTING=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/databases" \
             | jq -r --arg n "$DB_NAME" '(if type=="array" then . else .databases end)[]? | select(.name==$n) | .id' | head -1)
           if [ -z "$EXISTING" ]; then
-            echo "creating database (org: $ORG, location: $LOCATION)"
+            GROUP=$(curl -sSf -H "$AUTH" "https://api.turso.tech/v1/organizations/$ORG/groups" \
+              | jq -r '(if type=="array" then . else .groups end)[]?.name' | head -1)
+            if [ -z "$GROUP" ]; then
+              echo "creating database group prod in $LOCATION"
+              curl -sSf -X POST -H "$AUTH" -H 'content-type: application/json' \
+                -d "{\"name\":\"prod\",\"location\":\"$LOCATION\"}" \
+                "https://api.turso.tech/v1/organizations/$ORG/groups" > /dev/null
+              GROUP=prod
+            fi
+            echo "creating database (org: $ORG, group: $GROUP)"
             HTTP=$(curl -s -o /tmp/create.json -w '%{http_code}' -X POST -H "$AUTH" -H 'content-type: application/json' \
-              -d "{\"name\":\"$DB_NAME\",\"location\":\"$LOCATION\"}" \
+              -d "{\"name\":\"$DB_NAME\",\"group\":\"$GROUP\"}" \
               "https://api.turso.tech/v1/organizations/$ORG/databases")
             if [ "$HTTP" != "200" ] && [ "$HTTP" != "201" ]; then
               echo "create failed HTTP $HTTP — API error body:"

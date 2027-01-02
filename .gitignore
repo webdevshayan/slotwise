@@ -22,3 +22,13 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# secrets & local state — fleet standard (audit 2027-01-02)
+*.keystore
+*.jks
+*.p12
+*.pem
+id_rsa*
+.aws/
+.vercel/
+!.env.example
